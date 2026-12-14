@@ -53,18 +53,22 @@ def control(fields):
         "MemWrite": 0,
         "Branch": 0,
         "Jump": 0,
+        "JumpReg": 0,
         "ALUOp": None,
     }
     op = fields["op"]
 
-    # add, sub, slt
+    # add, sub, slt, jr
     if op == 0x00:
-        signals["RegWrite"] = 1
-        signals["RegDst"] = 1
         funct = fields["funct"]
-        if funct not in ALU_FUNCT:
+        if funct == 0x08:  # jr
+            signals["JumpReg"] = 1
+        elif funct in ALU_FUNCT:  # add, sub, slt
+            signals["RegWrite"] = 1
+            signals["RegDst"] = 1
+            signals["ALUOp"] = ALU_FUNCT[funct]
+        else:
             raise ValueError(f"unsupported funct: {funct:#04x}")
-        signals["ALUOp"] = ALU_FUNCT[funct]
     # addi(0x08)
     elif op == 0x08:
         signals["ALUSrc"] = 1
@@ -93,8 +97,8 @@ def control(fields):
     elif op == 0x03:
         signals["Jump"] = 1
         signals["RegWrite"] = 1
-        signals["RegDst"] = 2
-        signals["MemtoReg"] = 2
+        signals["RegDst"] = 2  # write on $ra
+        signals["MemtoReg"] = 2  # write 'PC+4'
     else:
         raise ValueError(f"unsupported opcode: {op:#04x}")
     return signals
@@ -142,3 +146,5 @@ if __name__ == "__main__":
     write_reg(regs, 9, -1)
 
     print(regs[0], regs[8], hex(regs[9]), hex(regs[28]))
+    print(control(decode(0x03E00008)))  # jr $ra
+    print(control(decode(0x0C10000C)))  # jal
