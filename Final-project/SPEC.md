@@ -29,7 +29,7 @@ The order of running a program is Assembly, machine code, executing. The simulat
 ### Control signals
 - **RegDst**: Decide if the register which is written is rt or rd. Type R is rd, addi and lw are rt.
 - **ALUSrc**: Decide if second input of ALU is the value of register or imm.
-- **MemtoReg**: Decide if the writing value in register is ALU result or the value read in memory.
+- **MemtoReg**: Decide if the writing value in register is the ALU result or the value read in memory.
 - **RegWrite**: Decide if writing in register or not.
 - **MemRead**: Decide if read from memory
 - **MemWrite**: Decide if write to memory.
