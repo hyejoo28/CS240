@@ -2,14 +2,16 @@ TEXT_BASE = 0x00400000
 ALU_FUNCT = {0x20: "add", 0x22: "sub", 0x2A: "slt"}
 
 # LOADER
-'''
+"""
 path == Parameter of the function.
 f == file
 with ~~ -> the file is closed automatically when the block ends.
-'''
+"""
+
+
 def load_program(path):
-    imem = {}           #Instruction MEMory
-    caddr = TEXT_BASE   #Current AddRess
+    imem = {}  # Instruction MEMory
+    caddr = TEXT_BASE  # Current AddRess
 
     with open(path) as f:
         for line in f:
@@ -24,28 +26,39 @@ def load_program(path):
 
 # FETCH
 
+
 # DECODE
-def decode (instruction):
-    fields = {}                                 # make dictionary
-    fields["op"] = (instruction >> 26) & 0x3F   # masking only the rightmost 6 bits
-    fields["rs"] = (instruction >> 21) & 0x1F   # masking only the rightmost 5 bits
-    fields["rt"] = (instruction >> 16) & 0x1F   # masking only the rightmost 5 bits
-    fields["rd"] = (instruction >> 11) & 0x1F   # masking only the rightmost 5 bits
-    fields["shamt"] = (instruction >> 6) & 0x1F # masking only the rightmost 5 bits
-    fields["funct"] = instruction & 0x3F        # masking only the rightmost 6 bits
-    fields["imm"] = instruction & 0xFFFF        # masking only the rightmost 16 bits
-    fields["address"] = instruction & 0x3FFFFFF # masking only the rightmost 26 bits
+def decode(instruction):
+    fields = {}  # make dictionary
+    fields["op"] = (instruction >> 26) & 0x3F  # masking only the rightmost 6 bits
+    fields["rs"] = (instruction >> 21) & 0x1F  # masking only the rightmost 5 bits
+    fields["rt"] = (instruction >> 16) & 0x1F  # masking only the rightmost 5 bits
+    fields["rd"] = (instruction >> 11) & 0x1F  # masking only the rightmost 5 bits
+    fields["shamt"] = (instruction >> 6) & 0x1F  # masking only the rightmost 5 bits
+    fields["funct"] = instruction & 0x3F  # masking only the rightmost 6 bits
+    fields["imm"] = instruction & 0xFFFF  # masking only the rightmost 16 bits
+    fields["address"] = instruction & 0x3FFFFFF  # masking only the rightmost 26 bits
 
     return fields
 
 
 # CONTROL UNIT
-def control (fields):
-    signals = {"RegDst":0, "ALUSrc": 0, "MemtoReg":0, "RegWrite":0, "MemRead":0, "MemWrite":0, "Branch":0, "Jump":0, "ALUOp":None}
+def control(fields):
+    signals = {
+        "RegDst": 0,
+        "ALUSrc": 0,
+        "MemtoReg": 0,
+        "RegWrite": 0,
+        "MemRead": 0,
+        "MemWrite": 0,
+        "Branch": 0,
+        "Jump": 0,
+        "ALUOp": None,
+    }
     op = fields["op"]
 
     # add, sub, slt
-    if op == 0x00: 
+    if op == 0x00:
         signals["RegWrite"] = 1
         signals["RegDst"] = 1
         funct = fields["funct"]
@@ -87,7 +100,7 @@ def control (fields):
     return signals
 
 
-# REGISTER FILE 
+# REGISTER FILE
 def make_registers():
     registers = [0] * 32
     registers[28] = 0x10008000
@@ -95,12 +108,13 @@ def make_registers():
 
     return registers
 
+
 def write_reg(regs, num, value):
     if num == 0:
         return
-    regs[num] = value & 0xFFFFFFFF  # since we are representing a 32-bit register in Python
-
-
+    regs[num] = (
+        value & 0xFFFFFFFF
+    )  # since we are representing a 32-bit register in Python
 
 
 # EXECUTE
@@ -109,22 +123,22 @@ def write_reg(regs, num, value):
 
 # WRITE-BACK
 
-#MAIN
-'''
+# MAIN
+"""
 python sim.py -> __name__ == "__main__"
 import sim -> __name__ == "sim"
-'''
+"""
 if __name__ == "__main__":
     imem = load_program("programs/sum.hex")
     for addr, instruction in imem.items():
-        #print in hexadecimal, 8 digits, with 0s in empty spaces.
+        # print in hexadecimal, 8 digits, with 0s in empty spaces.
         print(f"{addr:08x}: {instruction:08x}")
         print(decode(instruction))
+        print(control(decode(instruction)))
 
     regs = make_registers()
     write_reg(regs, 0, 5)
     write_reg(regs, 8, 55)
     write_reg(regs, 9, -1)
 
-    print (regs[0], regs[8], hex(regs[9]), hex(regs[28]))
-    print(control(decode(instruction)))
+    print(regs[0], regs[8], hex(regs[9]), hex(regs[28]))
