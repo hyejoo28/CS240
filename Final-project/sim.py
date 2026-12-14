@@ -70,14 +70,21 @@ def control (fields):
         signals["ALUOp"] = "add"
         signals["MemWrite"] = 1
     # beq(0x04), bne(0x05)
-    elif op == 0x04 or op ==0x05:
+    elif op == 0x04 or op == 0x05:
         signals["ALUOp"] = "sub"
         signals["Branch"] = 1
     # j(0x02)
-    elif op
+    elif op == 0x02:
+        signals["Jump"] = 1
     # jal(0x03)
+    elif op == 0x03:
+        signals["Jump"] = 1
+        signals["RegWrite"] = 1
+        signals["RegDst"] = 2
+        signals["MemtoReg"] = 2
     else:
         raise ValueError(f"unsupported opcode: {op:#04x}")
+    return signals
 
 
 # REGISTER FILE 
@@ -120,3 +127,4 @@ if __name__ == "__main__":
     write_reg(regs, 9, -1)
 
     print (regs[0], regs[8], hex(regs[9]), hex(regs[28]))
+    print(control(decode(instruction)))
