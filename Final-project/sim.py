@@ -37,6 +37,22 @@ def decode (instruction):
 
     return fields
 
+# REGISTER FILE 
+def make_registers():
+    registers = [0] * 32
+    registers[28] = 0x10008000
+    registers[29] = 0x7FFFEFFC
+
+    return registers
+
+def write_reg(regs, num, value):
+    if num == 0:
+        return
+    regs[num] = value & 0xFFFFFFFF  # since we are representing a 32-bit register in Python
+
+
+
+
 # EXECUTE
 
 # MEMORY
@@ -54,3 +70,10 @@ if __name__ == "__main__":
         #print in hexadecimal, 8 digits, with 0s in empty spaces.
         print(f"{addr:08x}: {instruction:08x}")
         print(decode(instruction))
+
+    regs = make_registers()
+    write_reg(regs, 0, 5)
+    write_reg(regs, 8, 55)
+    write_reg(regs, 9, -1)
+
+    print (regs[0], regs[8], hex(regs[9]), hex(regs[28]))
