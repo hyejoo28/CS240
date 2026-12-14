@@ -1,4 +1,5 @@
 TEXT_BASE = 0x00400000
+ALU_FUNCT = {0x20: "add", 0x22: "sub", 0x2A: "slt"}
 
 # LOADER
 '''
@@ -36,6 +37,48 @@ def decode (instruction):
     fields["address"] = instruction & 0x3FFFFFF # masking only the rightmost 26 bits
 
     return fields
+
+
+# CONTROL UNIT
+def control (fields):
+    signals = {"RegDst":0, "ALUSrc": 0, "MemtoReg":0, "RegWrite":0, "MemRead":0, "MemWrite":0, "Branch":0, "Jump":0, "ALUOp":None}
+    op = fields["op"]
+
+    # add, sub, slt
+    if op == 0x00: 
+        signals["RegWrite"] = 1
+        signals["RegDst"] = 1
+        funct = fields["funct"]
+        if funct not in ALU_FUNCT:
+            raise ValueError(f"unsupported funct: {funct:#04x}")
+        signals["ALUOp"] = ALU_FUNCT[funct]
+    # addi(0x08)
+    elif op == 0x08:
+        signals["ALUSrc"] = 1
+        signals["ALUOp"] = "add"
+        signals["RegWrite"] = 1
+    # lw (0x23)
+    elif op == 0x23:
+        signals["ALUSrc"] = 1
+        signals["ALUOp"] = "add"
+        signals["RegWrite"] = 1
+        signals["MemRead"] = 1
+        signals["MemtoReg"] = 1
+    # sw (0x2B)
+    elif op == 0x2B:
+        signals["ALUSrc"] = 1
+        signals["ALUOp"] = "add"
+        signals["MemWrite"] = 1
+    # beq(0x04), bne(0x05)
+    elif op == 0x04 or op ==0x05:
+        signals["ALUOp"] = "sub"
+        signals["Branch"] = 1
+    # j(0x02)
+    elif op
+    # jal(0x03)
+    else:
+        raise ValueError(f"unsupported opcode: {op:#04x}")
+
 
 # REGISTER FILE 
 def make_registers():
