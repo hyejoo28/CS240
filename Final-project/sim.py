@@ -1,7 +1,7 @@
 TEXT_BASE = 0x00400000
 ALU_FUNCT = {0x20: "add", 0x22: "sub", 0x2A: "slt"}
 
-# LOADER
+#### LOADER
 """
 path == Parameter of the function.
 f == file
@@ -24,10 +24,10 @@ def load_program(path):
     return imem
 
 
-# FETCH
+#### FETCH
 
 
-# DECODE
+#### DECODE
 def decode(instruction):
     fields = {}  # make dictionary
     fields["op"] = (instruction >> 26) & 0x3F  # masking only the rightmost 6 bits
@@ -42,18 +42,28 @@ def decode(instruction):
     return fields
 
 
-# CONTROL UNIT
+#### CONTROL UNIT
 def control(fields):
     signals = {
+        # Register to write to / 0:rt, 1:rd, 2:$ra
         "RegDst": 0,
+        # ALU second input / 0:regs[rt], 1:sign_extend(imm)
         "ALUSrc": 0,
+        # Value to write to the register / 0:ALU result, 1: value from memory, 2:PC+4
         "MemtoReg": 0,
+        # 1:add, sub, slt, addi, lw, jal
         "RegWrite": 0,
+        # 1:lw
         "MemRead": 0,
+        # 1:sw
         "MemWrite": 0,
+        # 1:beq, bne
         "Branch": 0,
+        # 1:j, jal
         "Jump": 0,
+        # 1:jr
         "JumpReg": 0,
+        # "add", "sub", "slt", None
         "ALUOp": None,
     }
     op = fields["op"]
@@ -104,11 +114,11 @@ def control(fields):
     return signals
 
 
-# REGISTER FILE
+#### REGISTER FILE
 def make_registers():
     registers = [0] * 32
-    registers[28] = 0x10008000
-    registers[29] = 0x7FFFEFFC
+    registers[28] = 0x10008000  # $gp
+    registers[29] = 0x7FFFEFFC  # $sp
 
     return registers
 
@@ -122,7 +132,7 @@ def write_reg(regs, num, value):
     regs[num] = value & 0xFFFFFFFF
 
 
-# EXECUTE
+#### EXECUTE
 
 
 # Extending while keeping the sign.
@@ -174,11 +184,24 @@ def alu(a, b, alu_op):
     return result, zero
 
 
-# MEMORY
+#### MEMORY
+def data_memory(dmem, address, write_data, mem_read, mem_write):
+    # Check only when mem_read or mem_write is 1.
+    if (mem_read == 1 or mem_write == 1) and address % 4 != 0:
+        raise ValueError(f"unaligned address: {address:#010x}")
+    if mem_write == 1:
+        # Masking write_data by 32 bits
+        write_data = write_data & 0xFFFFFFFF
+        # Storing it in memory
+        dmem[address] = write_data
+    if mem_read == 1:
+        return dmem.get(address, 0)  # If dmem[address] doesn't exist, return 0
+    return 0
 
-# WRITE-BACK
 
-# MAIN
+#### WRITE-BACK
+
+#### MAIN
 """
 python sim.py -> __name__ == "__main__"
 import sim -> __name__ == "sim"
@@ -210,3 +233,15 @@ if __name__ == "__main__":
     print(alu(5, 0xFFFFFFFF, "slt"))  # (0, True)
     print(alu(10, sign_extend(0xFFFF), "add"))  # (9, False)
     print(alu(0, 0, None))  # (0, True)
+
+    # 4-6 check: data memory
+    dmem = {}
+    print(data_memory(dmem, 0x10008000, 55, 0, 1))  # 0 (sw: store 55)
+    print(data_memory(dmem, 0x10008000, 0, 1, 0))  # 55 (lw: read it back)
+    print(data_memory(dmem, 0x10008004, 0, 1, 0))  # 0 (never stored)
+    data_memory(dmem, 0x10008008, -1, 0, 1)
+    print(hex(data_memory(dmem, 0x10008008, 0, 1, 0)))  # 0xffffffff
+    print(data_memory(dmem, 55, 0, 0, 0))  # 0 (like add: no access, no error)
+    for addr, value in dmem.items():
+        print(f"{addr:08x}: {value:08x}")  # 10008000: 00000037 / 10008008: ffffffff
+    print(data_memory(dmem, 0x10008002, 0, 1, 0))  # ValueError: unaligned address
