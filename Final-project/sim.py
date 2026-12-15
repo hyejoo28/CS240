@@ -116,12 +116,63 @@ def make_registers():
 def write_reg(regs, num, value):
     if num == 0:
         return
-    regs[num] = (
-        value & 0xFFFFFFFF
-    )  # since we are representing a 32-bit register in Python
+
+    # Since we are representing a 32-bit register in Python, bits from bit 32 will be ignored.
+    # Whether reading it signed or unsigned will be decided by the instruction that uses it.
+    regs[num] = value & 0xFFFFFFFF
 
 
 # EXECUTE
+
+
+# Extending while keeping the sign.
+def sign_extend(imm):
+    # Examine if bit 15 is 1 or not.
+    # Since 0x8000 == 1000 0000 0000 0000
+    if imm & 0x8000:
+        return imm - 0x10000
+    else:
+        return imm
+
+
+# Changing a 32-bit pattern to the signed value.
+def to_signed(x):
+    # Examine if bit 31 is 1 or not.
+    if x & 0x80000000:
+        return x - 0x100000000
+    else:
+        return x
+
+
+# Arithmetic Logic Unit
+def alu(a, b, alu_op):
+    # Masking a, b by 32 bits
+    a = a & 0xFFFFFFFF
+    b = b & 0xFFFFFFFF
+
+    # Executing the instruction following alu_op
+    if alu_op == "add":
+        result = a + b
+    elif alu_op == "sub":
+        result = a - b
+    elif alu_op == "slt":
+        result = 1 if to_signed(a) < to_signed(b) else 0
+    elif alu_op is None:
+        result = 0
+    else:
+        raise ValueError(f"unsupported ALU op: {alu_op}")
+
+    # Masking result by 32 bits
+    result = result & 0xFFFFFFFF
+
+    # Checking if result is 0 or not.
+    if result == 0:
+        zero = True
+    else:
+        zero = False
+
+    return result, zero
+
 
 # MEMORY
 
@@ -134,11 +185,11 @@ import sim -> __name__ == "sim"
 """
 if __name__ == "__main__":
     imem = load_program("programs/sum.hex")
-    for addr, instruction in imem.items():
-        # print in hexadecimal, 8 digits, with 0s in empty spaces.
-        print(f"{addr:08x}: {instruction:08x}")
-        print(decode(instruction))
-        print(control(decode(instruction)))
+    # for addr, instruction in imem.items():
+    #     # print in hexadecimal, 8 digits, with 0s in empty spaces.
+    #     print(f"{addr:08x}: {instruction:08x}")
+    #     print(decode(instruction))
+    #     print(control(decode(instruction)))
 
     regs = make_registers()
     write_reg(regs, 0, 5)
@@ -146,5 +197,16 @@ if __name__ == "__main__":
     write_reg(regs, 9, -1)
 
     print(regs[0], regs[8], hex(regs[9]), hex(regs[28]))
-    print(control(decode(0x03E00008)))  # jr $ra
-    print(control(decode(0x0C10000C)))  # jal
+
+    # 4-5 check: sign extension and ALU
+    print(sign_extend(0x0005))  # 5
+    print(sign_extend(0xFFFF))  # -1
+    print(sign_extend(0x8000))  # -32768
+    print(alu(55, 1, "add"))  # (56, False)
+    print(alu(11, 11, "sub"))  # (0, True)
+    r, z = alu(3, 5, "sub")
+    print(hex(r), z)  # 0xfffffffe False
+    print(alu(0xFFFFFFFF, 5, "slt"))  # (1, False)
+    print(alu(5, 0xFFFFFFFF, "slt"))  # (0, True)
+    print(alu(10, sign_extend(0xFFFF), "add"))  # (9, False)
+    print(alu(0, 0, None))  # (0, True)
