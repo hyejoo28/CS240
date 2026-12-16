@@ -209,7 +209,7 @@ def data_memory(dmem, address, write_data, mem_read, mem_write):
 def write_back(regs, fields, signals, alu_result, read_data, pc):
     # 1. Choosing the register number by RegDst MUX
     select = signals["RegDst"]
-    inputs = [fields["rt"], fields["rd"], 31]
+    inputs = [fields["rt"], fields["rd"], 31]  # 31 == $ra
     dest = mux(select, inputs)  # dest == destination
 
     # 2. Choosing the value by MemtoReg MUX
@@ -220,6 +220,37 @@ def write_back(regs, fields, signals, alu_result, read_data, pc):
     # 3. If RegWrite==1, Write.
     if signals["RegWrite"] == 1:
         write_reg(regs, dest, value)
+
+
+#### NEXT PC
+def next_pc(pc, fields, signals, regs, zero):  # Next Program Counter
+    # Option 1. PC+4
+    pc4 = pc + 4
+    # Option 2. (PC+4) + imm*4
+    dest_branch = pc4 + (sign_extend(fields["imm"]) << 2)
+
+    # Are we branching?
+    take = (
+        1
+        if signals["Branch"] == 1
+        and (((fields["op"]) == 0x04 and zero) or (fields["op"] == 0x05 and not zero))
+        else 0
+    )
+    nextPC = mux(take, [pc4, dest_branch])
+
+    # Option 3. Upper 4 bits of pc4 + address (26 bits) + 00 (2 bits)
+    dest_jump = (pc4 & 0xF0000000) | (fields["address"] << 2)
+
+    # Are we jumping to dest_jump?
+    take = 1 if signals["Jump"] == 1 else 0
+    nextPC = mux(take, [nextPC, dest_jump])
+
+    # Option 4. regs[rs]
+    # Are we jumping to the address stored in regs[rs]?
+    take = 1 if signals["JumpReg"] == 1 else 0
+    nextPC = mux(take, [nextPC, regs[fields["rs"]]])
+
+    return nextPC
 
 
 #### MAIN
@@ -281,3 +312,20 @@ if __name__ == "__main__":
     f = decode(0x0C100000)  # jal at 0x00400010
     write_back(regs, f, control(f), 0, 0, 0x00400010)
     print(regs[8], regs[9], regs[10], hex(regs[31]))  # 5 10 55 0x400014
+
+    # 4-8 check: next PC
+    regs = make_registers()
+    regs[31] = 0x00400014  # pretend jal saved this
+    f = decode(0x01094020)  # add at 0x00400010
+    print(hex(next_pc(0x00400010, f, control(f), regs, False)))  # 0x400014
+    f = decode(0x112A0003)  # beq +3 at 0x0040000C, equal
+    print(hex(next_pc(0x0040000C, f, control(f), regs, True)))  # 0x40001c
+    print(hex(next_pc(0x0040000C, f, control(f), regs, False)))  # 0x400010
+    f = decode(0x152AFFFC)  # bne -4 at 0x00400010, not equal
+    print(hex(next_pc(0x00400010, f, control(f), regs, False)))  # 0x400004
+    f = decode(0x08100003)  # j at 0x00400018
+    print(hex(next_pc(0x00400018, f, control(f), regs, False)))  # 0x40000c
+    f = decode(0x0C100000)  # jal at 0x00400010
+    print(hex(next_pc(0x00400010, f, control(f), regs, True)))  # 0x400000
+    f = decode(0x03E00008)  # jr $ra
+    print(hex(next_pc(0x00400020, f, control(f), regs, True)))  # 0x400014
