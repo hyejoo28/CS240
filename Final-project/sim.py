@@ -132,9 +132,15 @@ def write_reg(regs, num, value):
     regs[num] = value & 0xFFFFFFFF
 
 
+#### MUX (Multiplexer)
+def mux(select, inputs):
+    # inputs: list of candidates
+    # select: index of the candidate to pick (0 = first)
+
+    return inputs[select]
+
+
 #### EXECUTE
-
-
 # Extending while keeping the sign.
 def sign_extend(imm):
     # Examine if bit 15 is 1 or not.
@@ -200,6 +206,21 @@ def data_memory(dmem, address, write_data, mem_read, mem_write):
 
 
 #### WRITE-BACK
+def write_back(regs, fields, signals, alu_result, read_data, pc):
+    # 1. Choosing the register number by RegDst MUX
+    select = signals["RegDst"]
+    inputs = [fields["rt"], fields["rd"], 31]
+    dest = mux(select, inputs)  # dest == destination
+
+    # 2. Choosing the value by MemtoReg MUX
+    select = signals["MemtoReg"]
+    inputs = [alu_result, read_data, pc + 4]
+    value = mux(select, inputs)
+
+    # 3. If RegWrite==1, Write.
+    if signals["RegWrite"] == 1:
+        write_reg(regs, dest, value)
+
 
 #### MAIN
 """
@@ -244,4 +265,19 @@ if __name__ == "__main__":
     print(data_memory(dmem, 55, 0, 0, 0))  # 0 (like add: no access, no error)
     for addr, value in dmem.items():
         print(f"{addr:08x}: {value:08x}")  # 10008000: 00000037 / 10008008: ffffffff
-    print(data_memory(dmem, 0x10008002, 0, 1, 0))  # ValueError: unaligned address
+
+    # 4-7 check: MUX and write-back
+    print(mux(0, [10, 20, 30]))  # 10
+    print(mux(2, [10, 20, 30]))  # 30
+    regs = make_registers()
+    f = decode(0x20080005)  # addi $t0, $zero, 5
+    write_back(regs, f, control(f), 5, 0, TEXT_BASE)
+    f = decode(0x01084820)  # add $t1, $t0, $t0
+    write_back(regs, f, control(f), 10, 0, TEXT_BASE)
+    f = decode(0x8F8A0000)  # lw $t2, 0($gp)
+    write_back(regs, f, control(f), 0x10008000, 55, TEXT_BASE)
+    f = decode(0xAF880000)  # sw $t0, 0($gp) -> RegWrite 0, nothing written
+    write_back(regs, f, control(f), 0x10008000, 0, TEXT_BASE)
+    f = decode(0x0C100000)  # jal at 0x00400010
+    write_back(regs, f, control(f), 0, 0, 0x00400010)
+    print(regs[8], regs[9], regs[10], hex(regs[31]))  # 5 10 55 0x400014
