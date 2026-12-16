@@ -345,7 +345,7 @@ python sim.py -> __name__ == "__main__"
 import sim -> __name__ == "sim"
 """
 if __name__ == "__main__":
-    imem = load_program("programs/sum.hex")  # Instruction Memory
+    imem = load_program("programs/memfunc.hex")  # Instruction Memory
 
     # --- Normal Execution ---
     regs = make_registers()  # Register File
@@ -353,10 +353,12 @@ if __name__ == "__main__":
 
     pc, cycle = run(imem, regs, dmem, trace=True)
 
-    print(f"Finished after {cycle} cycles (PC={pc:08x})")
+    print(f"Finished after {cycle} cycles (PC={pc:08x})")  # 14 cycles, 0040003c
+    print(f"$v0={to_signed(regs[2])} $ra={regs[31]:08x}")  # 14 00400030
     print(
-        f"$t0={to_signed(regs[8])} $t1={to_signed(regs[9])} $t2={to_signed(regs[10])} "
-    )
+        f"MEM[10008000]={to_signed(dmem.get(0x10008000, 0))} "
+        f"MEM[10008004]={to_signed(dmem.get(0x10008004, 0))}"
+    )  # 14 -6
 
     # --- Abnormal Execution ---
     regs = make_registers()  # Register File
@@ -364,7 +366,9 @@ if __name__ == "__main__":
 
     pc, cycle = run(imem, regs, dmem, trace=True, regwrite_fault=True)
 
-    print(f"Finished after {cycle} cycles (PC={pc:08x})")
+    print(f"Finished after {cycle} cycles (PC={pc:08x})")  # 14 cycles, 00000000
+    print(f"$v0={to_signed(regs[2])} $ra={regs[31]:08x}")  # 0 00000000
     print(
-        f"$t0={to_signed(regs[8])} $t1={to_signed(regs[9])} $t2={to_signed(regs[10])} "
-    )
+        f"MEM[10008000]={to_signed(dmem.get(0x10008000, 0))} "
+        f"MEM[10008004]={to_signed(dmem.get(0x10008004, 0))}"
+    )  # 0 0
