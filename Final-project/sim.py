@@ -1,5 +1,39 @@
 TEXT_BASE = 0x00400000
 ALU_FUNCT = {0x20: "add", 0x22: "sub", 0x2A: "slt"}
+REG_NAMES = [
+    "$zero",
+    "$at",
+    "$v0",
+    "$v1",
+    "$a0",
+    "$a1",
+    "$a2",
+    "$a3",
+    "$t0",
+    "$t1",
+    "$t2",
+    "$t3",
+    "$t4",
+    "$t5",
+    "$t6",
+    "$t7",
+    "$s0",
+    "$s1",
+    "$s2",
+    "$s3",
+    "$s4",
+    "$s5",
+    "$s6",
+    "$s7",
+    "$t8",
+    "$t9",
+    "$k0",
+    "$k1",
+    "$gp",
+    "$sp",
+    "$fp",
+    "$ra",
+]
 
 #### LOADER
 """
@@ -218,6 +252,8 @@ def write_back(regs, fields, signals, alu_result, read_data, pc):
     if signals["RegWrite"] == 1:
         write_reg(regs, dest, value)
 
+    return dest, value
+
 
 #### NEXT PC
 def next_pc(pc, fields, signals, regs, zero):  # Next Program Counter
@@ -233,25 +269,25 @@ def next_pc(pc, fields, signals, regs, zero):  # Next Program Counter
         and (((fields["op"]) == 0x04 and zero) or (fields["op"] == 0x05 and not zero))
         else 0
     )
-    nextPC = mux(take, [pc4, dest_branch])
+    new_pc = mux(take, [pc4, dest_branch])
 
     # Option 3. Upper 4 bits of pc4 + address (26 bits) + 00 (2 bits)
     dest_jump = (pc4 & 0xF0000000) | (fields["address"] << 2)
 
     # Are we jumping to dest_jump?
     take = 1 if signals["Jump"] == 1 else 0
-    nextPC = mux(take, [nextPC, dest_jump])
+    new_pc = mux(take, [new_pc, dest_jump])
 
     # Option 4. regs[rs]
     # Are we jumping to the address stored in regs[rs]?
     take = 1 if signals["JumpReg"] == 1 else 0
-    nextPC = mux(take, [nextPC, regs[fields["rs"]]])
+    new_pc = mux(take, [new_pc, regs[fields["rs"]]])
 
-    return nextPC
+    return new_pc
 
 
 #### RUN
-def run(imem, regs, dmem, max_cycles=10000):
+def run(imem, regs, dmem, max_cycles=10000, trace=False):
     # Initialize
     pc = TEXT_BASE
     cycle = 0
@@ -277,10 +313,25 @@ def run(imem, regs, dmem, max_cycles=10000):
         # NEXT PC
         new_pc = next_pc(pc, fields, signals, regs, zero)
         # WRITE-BACK
-        write_back(regs, fields, signals, result, read_data, pc)
-        pc = new_pc
-        # CYCLE
+        dest, value = write_back(regs, fields, signals, result, read_data, pc)
+        # Count this cycle
         cycle += 1
+        # Print one trace line
+        if trace:
+            turned_on = []
+            changed = []
+            for name, val in signals.items():
+                if val:
+                    turned_on.append(f"{name}={val}")
+            if signals["RegWrite"]:
+                changed.append(f"{REG_NAMES[dest]}={to_signed(value)}")
+            if signals["MemWrite"]:
+                changed.append(f"MEM[{result:08x}]={dmem[result]}")
+            print(
+                f"[{cycle:3}] PC={pc:08x} {instruction:08x} | {' '.join(turned_on)} | {' '.join(changed)}"
+            )
+        # Move to the next instruction
+        pc = new_pc
 
     # Return
     return pc, cycle
@@ -292,81 +343,13 @@ python sim.py -> __name__ == "__main__"
 import sim -> __name__ == "sim"
 """
 if __name__ == "__main__":
-    imem = load_program("programs/sum.hex")
-    # for addr, instruction in imem.items():
-    #     # print in hexadecimal, 8 digits, with 0s in empty spaces.
-    #     print(f"{addr:08x}: {instruction:08x}")
-    #     print(decode(instruction))
-    #     print(control(decode(instruction)))
+    imem = load_program("programs/sum.hex")  # Instruction Memory
+    regs = make_registers()  # Register File
+    dmem = {}  # Data Memory
 
-    regs = make_registers()
-    write_reg(regs, 0, 5)
-    write_reg(regs, 8, 55)
-    write_reg(regs, 9, -1)
+    pc, cycle = run(imem, regs, dmem, trace=True)
 
-    print(regs[0], regs[8], hex(regs[9]), hex(regs[28]))
-
-    # 4-5 check: sign extension and ALU
-    print(sign_extend(0x0005))  # 5
-    print(sign_extend(0xFFFF))  # -1
-    print(sign_extend(0x8000))  # -32768
-    print(alu(55, 1, "add"))  # (56, False)
-    print(alu(11, 11, "sub"))  # (0, True)
-    r, z = alu(3, 5, "sub")
-    print(hex(r), z)  # 0xfffffffe False
-    print(alu(0xFFFFFFFF, 5, "slt"))  # (1, False)
-    print(alu(5, 0xFFFFFFFF, "slt"))  # (0, True)
-    print(alu(10, sign_extend(0xFFFF), "add"))  # (9, False)
-    print(alu(0, 0, None))  # (0, True)
-
-    # 4-6 check: data memory
-    dmem = {}
-    print(data_memory(dmem, 0x10008000, 55, 0, 1))  # 0 (sw: store 55)
-    print(data_memory(dmem, 0x10008000, 0, 1, 0))  # 55 (lw: read it back)
-    print(data_memory(dmem, 0x10008004, 0, 1, 0))  # 0 (never stored)
-    data_memory(dmem, 0x10008008, -1, 0, 1)
-    print(hex(data_memory(dmem, 0x10008008, 0, 1, 0)))  # 0xffffffff
-    print(data_memory(dmem, 55, 0, 0, 0))  # 0 (like add: no access, no error)
-    for addr, value in dmem.items():
-        print(f"{addr:08x}: {value:08x}")  # 10008000: 00000037 / 10008008: ffffffff
-
-    # 4-7 check: MUX and write-back
-    print(mux(0, [10, 20, 30]))  # 10
-    print(mux(2, [10, 20, 30]))  # 30
-    regs = make_registers()
-    f = decode(0x20080005)  # addi $t0, $zero, 5
-    write_back(regs, f, control(f), 5, 0, TEXT_BASE)
-    f = decode(0x01084820)  # add $t1, $t0, $t0
-    write_back(regs, f, control(f), 10, 0, TEXT_BASE)
-    f = decode(0x8F8A0000)  # lw $t2, 0($gp)
-    write_back(regs, f, control(f), 0x10008000, 55, TEXT_BASE)
-    f = decode(0xAF880000)  # sw $t0, 0($gp) -> RegWrite 0, nothing written
-    write_back(regs, f, control(f), 0x10008000, 0, TEXT_BASE)
-    f = decode(0x0C100000)  # jal at 0x00400010
-    write_back(regs, f, control(f), 0, 0, 0x00400010)
-    print(regs[8], regs[9], regs[10], hex(regs[31]))  # 5 10 55 0x400014
-
-    # 4-8 check: next PC
-    regs = make_registers()
-    regs[31] = 0x00400014  # pretend jal saved this
-    f = decode(0x01094020)  # add at 0x00400010
-    print(hex(next_pc(0x00400010, f, control(f), regs, False)))  # 0x400014
-    f = decode(0x112A0003)  # beq +3 at 0x0040000C, equal
-    print(hex(next_pc(0x0040000C, f, control(f), regs, True)))  # 0x40001c
-    print(hex(next_pc(0x0040000C, f, control(f), regs, False)))  # 0x400010
-    f = decode(0x152AFFFC)  # bne -4 at 0x00400010, not equal
-    print(hex(next_pc(0x00400010, f, control(f), regs, False)))  # 0x400004
-    f = decode(0x08100003)  # j at 0x00400018
-    print(hex(next_pc(0x00400018, f, control(f), regs, False)))  # 0x40000c
-    f = decode(0x0C100000)  # jal at 0x00400010
-    print(hex(next_pc(0x00400010, f, control(f), regs, True)))  # 0x400000
-    f = decode(0x03E00008)  # jr $ra
-    print(hex(next_pc(0x00400020, f, control(f), regs, True)))  # 0x400014
-
-    # 4-9 check: run sum.hex
-    imem = load_program("programs/sum.hex")
-    regs = make_registers()
-    dmem = {}
-    pc, cycle = run(imem, regs, dmem)
-    print(regs[8], regs[9], regs[10])  # 55 11 11 (same as MARS)
-    print(hex(pc), cycle)  # 0x40001c 44
+    print(f"Finished after {cycle} cycles (PC={pc:08x})")
+    print(
+        f"$t0={to_signed(regs[8])} $t1={to_signed(regs[9])} $t2={to_signed(regs[10])} "
+    )
