@@ -24,9 +24,6 @@ def load_program(path):
     return imem
 
 
-#### FETCH
-
-
 #### DECODE
 def decode(instruction):
     fields = {}  # make dictionary
@@ -253,6 +250,42 @@ def next_pc(pc, fields, signals, regs, zero):  # Next Program Counter
     return nextPC
 
 
+#### RUN
+def run(imem, regs, dmem, max_cycles=10000):
+    # Initialize
+    pc = TEXT_BASE
+    cycle = 0
+
+    # Loop (run every component in the same order each cycle)
+    while pc in imem and cycle < max_cycles:
+        # FETCH
+        instruction = imem[pc]
+        # DECODE
+        fields = decode(instruction)
+        # CONTROL
+        signals = control(fields)
+        # REGISTER READ
+        alu_a = regs[fields["rs"]]
+        # ALUSrc MUX
+        alu_b = mux(signals["ALUSrc"], [regs[fields["rt"]], sign_extend(fields["imm"])])
+        # EXECUTE
+        result, zero = alu(alu_a, alu_b, signals["ALUOp"])
+        # MEMORY
+        read_data = data_memory(
+            dmem, result, regs[fields["rt"]], signals["MemRead"], signals["MemWrite"]
+        )
+        # NEXT PC
+        new_pc = next_pc(pc, fields, signals, regs, zero)
+        # WRITE-BACK
+        write_back(regs, fields, signals, result, read_data, pc)
+        pc = new_pc
+        # CYCLE
+        cycle += 1
+
+    # Return
+    return pc, cycle
+
+
 #### MAIN
 """
 python sim.py -> __name__ == "__main__"
@@ -329,3 +362,11 @@ if __name__ == "__main__":
     print(hex(next_pc(0x00400010, f, control(f), regs, True)))  # 0x400000
     f = decode(0x03E00008)  # jr $ra
     print(hex(next_pc(0x00400020, f, control(f), regs, True)))  # 0x400014
+
+    # 4-9 check: run sum.hex
+    imem = load_program("programs/sum.hex")
+    regs = make_registers()
+    dmem = {}
+    pc, cycle = run(imem, regs, dmem)
+    print(regs[8], regs[9], regs[10])  # 55 11 11 (same as MARS)
+    print(hex(pc), cycle)  # 0x40001c 44
