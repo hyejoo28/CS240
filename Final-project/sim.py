@@ -287,7 +287,7 @@ def next_pc(pc, fields, signals, regs, zero):  # Next Program Counter
 
 
 #### RUN
-def run(imem, regs, dmem, max_cycles=10000, trace=False):
+def run(imem, regs, dmem, max_cycles=10000, trace=False, regwrite_fault=False):
     # Initialize
     pc = TEXT_BASE
     cycle = 0
@@ -300,6 +300,8 @@ def run(imem, regs, dmem, max_cycles=10000, trace=False):
         fields = decode(instruction)
         # CONTROL
         signals = control(fields)
+        if regwrite_fault:
+            signals["RegWrite"] = 0
         # REGISTER READ
         alu_a = regs[fields["rs"]]
         # ALUSrc MUX
@@ -344,10 +346,23 @@ import sim -> __name__ == "sim"
 """
 if __name__ == "__main__":
     imem = load_program("programs/sum.hex")  # Instruction Memory
+
+    # --- Normal Execution ---
     regs = make_registers()  # Register File
     dmem = {}  # Data Memory
 
     pc, cycle = run(imem, regs, dmem, trace=True)
+
+    print(f"Finished after {cycle} cycles (PC={pc:08x})")
+    print(
+        f"$t0={to_signed(regs[8])} $t1={to_signed(regs[9])} $t2={to_signed(regs[10])} "
+    )
+
+    # --- Abnormal Execution ---
+    regs = make_registers()  # Register File
+    dmem = {}  # Data Memory
+
+    pc, cycle = run(imem, regs, dmem, trace=True, regwrite_fault=True)
 
     print(f"Finished after {cycle} cycles (PC={pc:08x})")
     print(
